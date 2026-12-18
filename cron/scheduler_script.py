@@ -504,6 +504,22 @@ def _run_job_script(
         # env itself — no raw copy at the spawn site (test_subprocess_env_guard).
         env = build_subprocess_env(strip_launch_profile=True)
         env.update(env_overlay)
+        # A script is this execution's child, unlike arbitrary agent tool
+        # subprocesses. Propagate only the context-bound identity; never let
+        # inherited environment markers impersonate another run or profile.
+        from cron.execution_identity import current_cron_execution
+        for key in ("_HERMES_CRON_EXECUTION_ID", "_HERMES_CRON_JOB_ID",
+                    "_HERMES_CRON_SOURCE", "_HERMES_CRON_PROFILE",
+                    "_HERMES_CRON_EXTERNAL_WORKER"):
+            env.pop(key, None)
+        execution = current_cron_execution()
+        if execution is not None:
+            env.update({
+                "_HERMES_CRON_EXECUTION_ID": execution.execution_id,
+                "_HERMES_CRON_JOB_ID": execution.job_id,
+                "_HERMES_CRON_SOURCE": execution.source,
+                "_HERMES_CRON_PROFILE": execution.profile,
+            })
         # Subprocess cwd only (default: scripts-dir parent). NEVER os.chdir() the process.
         # Use the job's workdir as the subprocess cwd when configured, otherwise default to the scripts-dir
         # parent (back-compat). NEVER mutate the Python process cwd — that would leak into concurrent
